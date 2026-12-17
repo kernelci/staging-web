@@ -9,3 +9,4 @@ aiofiles==23.2.1
 httpx==0.25.2
 toml
 fastapi-crons==2.0.1
+PyGithub==2.11.0
