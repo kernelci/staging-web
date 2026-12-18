@@ -10,7 +10,7 @@ from db_constraints import (
     validate_single_running_staging,
     enforce_single_running_staging,
 )
-from discord_webhook import discord_webhook
+import discord_webhook
 from models import (
     InitiatedVia,
     StagingRun,
@@ -87,9 +87,9 @@ async def _run_scheduled_staging() -> None:
 
         logger.info("Using virtual scheduler user '%s'", SCHEDULER_USERNAME)
 
-        if discord_webhook:
+        if discord_webhook.client:
             try:
-                await discord_webhook.send_staging_start(
+                await discord_webhook.client.send_staging_start(
                     SCHEDULER_USERNAME, staging_run.id
                 )
             except Exception as exc:

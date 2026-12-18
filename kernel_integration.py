@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 
 import os
+import sys
 import asyncio
 import subprocess
 from typing import Dict, Any, Optional
@@ -70,7 +71,7 @@ class KernelTreeManager:
             # maybe we should implement all that here?
             # TODO
             cmd = [
-                "python3",
+                sys.executable,
                 "./kernel.py",
                 "--push",
                 f"--ssh-key={SSH_KEY_PATH}",

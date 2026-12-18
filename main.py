@@ -69,7 +69,7 @@ from settings import (
     GITHUB_TOKEN,
     SKIP_SELF_UPDATE,
 )
-from discord_webhook import configure_discord_webhook, discord_webhook
+import discord_webhook
 from db_constraints import (
     validate_single_running_staging,
     enforce_single_running_staging,
@@ -90,7 +90,7 @@ class PasswordChangeRequest(BaseModel):
 init_db()
 
 # Configure Discord webhook
-configure_discord_webhook(get_setting(DISCORD_WEBHOOK_URL))
+discord_webhook.configure_discord_webhook(get_setting(DISCORD_WEBHOOK_URL))
 
 # Import orchestrator after database is initialized
 from orchestrator import orchestrator, StagingOrchestrator
@@ -507,9 +507,7 @@ async def github_oauth_callback(
         db.commit()
         db.refresh(user)
 
-    print(
-        f"Successful GitHub OAuth login for user '{user.username}' from IP {real_ip}"
-    )
+    print(f"Successful GitHub OAuth login for user '{user.username}' from IP {real_ip}")
 
     access_token = create_access_token(data={"sub": user.username})
     response = RedirectResponse(url="/", status_code=302)
@@ -766,7 +764,7 @@ async def update_settings(
     request: Request,
     discord_webhook_url: str = Form(""),
     github_token: str = Form(""),
-    skip_self_update: bool = Form(True),
+    skip_self_update: bool = Form(False),
     current_user: User = Depends(get_current_user_optional),
 ):
     # Redirect to login if not authenticated
@@ -784,7 +782,7 @@ async def update_settings(
     set_setting(DISCORD_WEBHOOK_URL, discord_webhook_url)
     set_setting(GITHUB_TOKEN, github_token)
     set_setting(SKIP_SELF_UPDATE, "true" if skip_self_update else "false")
-    configure_discord_webhook(discord_webhook_url)
+    discord_webhook.configure_discord_webhook(discord_webhook_url)
 
     return templates.TemplateResponse(
         "settings.html",
@@ -892,9 +890,9 @@ async def trigger_staging_api(
         db.refresh(staging_run)
 
         # Send Discord notification
-        if discord_webhook:
+        if discord_webhook.client:
             try:
-                await discord_webhook.send_staging_start(
+                await discord_webhook.client.send_staging_start(
                     current_user.username, staging_run.id
                 )
             except Exception as e:
@@ -1222,7 +1220,7 @@ async def cancel_staging_run(
         db.commit()
 
         # Send Discord notification if available
-        if discord_webhook:
+        if discord_webhook.client:
             try:
                 duration = None
                 if staging_run.start_time and staging_run.end_time:
@@ -1231,7 +1229,7 @@ async def cancel_staging_run(
                     ).total_seconds()
                     duration = f"{int(duration_seconds // 60)} minutes"
 
-                await discord_webhook.send_staging_complete(
+                await discord_webhook.client.send_staging_complete(
                     current_user.username, staging_run.id, "cancelled", duration
                 )
             except Exception as e:

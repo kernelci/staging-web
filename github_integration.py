@@ -9,7 +9,6 @@ import io
 import re
 import zipfile
 from typing import Optional, Dict, Any, List
-from datetime import datetime, timedelta, timezone
 import asyncio
 from config import (
     GITHUB_REPO,
@@ -58,11 +57,8 @@ class GitHubWorkflowManager:
                 )
             return None
 
-        # Record timestamp before triggering (timezone-aware)
-        trigger_time = datetime.now(timezone.utc)
-
         url = f"{self.base_url}/repos/{repo}/actions/workflows/{workflow}/dispatches"
-        payload = {"ref": ref, "inputs": inputs or {}}
+        payload = {"ref": ref, "inputs": inputs or {}, "return_run_details": True}
 
         try:
             async with httpx.AsyncClient() as client:
@@ -92,12 +88,14 @@ class GitHubWorkflowManager:
 
                 response.raise_for_status()
 
-                # GitHub doesn't return the run ID directly, we need to find it
-                # Wait a moment and then get the workflow run we just triggered
-                await asyncio.sleep(3)  # Increased wait time
-                return await self.get_triggered_workflow_run_id(
-                    repo, workflow, trigger_time
+                # Never infer the ID from recent runs, which may be unrelated.
+                run_id = (
+                    response.json().get("workflow_run_id") if response.content else None
                 )
+                if not run_id:
+                    print("Workflow dispatch succeeded but returned no run ID")
+                    return None
+                return str(run_id)
 
         except httpx.HTTPStatusError as e:
             print(
@@ -167,68 +165,6 @@ class GitHubWorkflowManager:
         except Exception as e:
             print(f"Failed to get running workflows: {e}")
             return []
-
-    async def get_triggered_workflow_run_id(
-        self,
-        repo: str = GITHUB_REPO,
-        workflow: str = GITHUB_WORKFLOW,
-        trigger_time: datetime = None,
-    ) -> Optional[str]:
-        """
-        Get the workflow run ID that was just triggered, with safety checks
-        """
-        url = f"{self.base_url}/repos/{repo}/actions/workflows/{workflow}/runs"
-        params = {"per_page": 5}  # Only get recent runs
-
-        try:
-            async with httpx.AsyncClient() as client:
-                response = await client.get(url, headers=self.headers, params=params)
-                response.raise_for_status()
-                data = response.json()
-
-                if not data.get("workflow_runs"):
-                    return None
-
-                # Look for a workflow run that was created after our trigger time
-                for run in data["workflow_runs"]:
-                    run_created_at = datetime.fromisoformat(
-                        run.get("created_at", "").replace("Z", "+00:00")
-                    )
-
-                    # Safety checks:
-                    # 1. Must be created after we triggered (with 1 minute buffer for clock skew)
-                    # 2. Must be in queued or in_progress status (not completed from before)
-                    # 3. Must be within 5 minutes of trigger time (prevent picking up unrelated runs)
-                    if trigger_time:
-                        time_buffer = timedelta(minutes=1)
-                        max_age = timedelta(minutes=5)
-
-                        if (
-                            run_created_at >= (trigger_time - time_buffer)
-                            and run_created_at <= (trigger_time + max_age)
-                            and run.get("status")
-                            in ["queued", "in_progress", "completed"]
-                        ):
-
-                            print(
-                                f"Found triggered workflow run: {run.get('id')}, created: {run_created_at}, status: {run.get('status')}"
-                            )
-                            return str(run.get("id"))
-
-                # Fallback: if no time-based match, get the latest queued/in_progress run
-                for run in data["workflow_runs"]:
-                    if run.get("status") in ["queued", "in_progress"]:
-                        print(
-                            f"Fallback: Using latest active workflow run: {run.get('id')}"
-                        )
-                        return str(run.get("id"))
-
-                print("No suitable workflow run found after trigger")
-                return None
-
-        except Exception as e:
-            print(f"Failed to get triggered workflow run: {e}")
-            return None
 
     async def get_workflow_run_status(
         self, run_id: str, repo: str = GITHUB_REPO
