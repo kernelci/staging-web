@@ -764,7 +764,7 @@ async def update_settings(
     request: Request,
     discord_webhook_url: str = Form(""),
     github_token: str = Form(""),
-    skip_self_update: bool = Form(True),
+    skip_self_update: bool = Form(False),
     current_user: User = Depends(get_current_user_optional),
 ):
     # Redirect to login if not authenticated

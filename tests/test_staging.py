@@ -93,3 +93,32 @@ class DiscordTests(IsolatedAsyncioTestCase):
                 [call.args[0].webhook_url for call in send.await_args_list],
                 ["first", "second"],
             )
+
+
+class SettingsTests(IsolatedAsyncioTestCase):
+    async def test_skip_self_update_checkbox(self):
+        import httpx
+
+        with patch("database.init_db"), patch("settings.get_setting", return_value=""):
+            import main
+
+        async def admin():
+            return SimpleNamespace(role=main.UserRole.ADMIN)
+
+        overrides = {main.get_current_user_optional: admin}
+        with patch.dict(main.app.dependency_overrides, overrides), patch(
+            "main.set_setting"
+        ) as save, patch("main.get_setting", return_value=""), patch.object(
+            main.templates, "TemplateResponse", return_value={}
+        ):
+            async with httpx.AsyncClient(
+                app=main.app, base_url="http://test"
+            ) as client:
+                for checked in (True, False):
+                    data = {"github_token": ""}
+                    if checked:
+                        data["skip_self_update"] = "on"
+                    response = await client.post("/settings", data=data)
+                    self.assertEqual(response.status_code, 200)
+                    save.assert_any_call(main.SKIP_SELF_UPDATE, str(checked).lower())
+                    save.reset_mock()
