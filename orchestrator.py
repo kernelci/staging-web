@@ -25,7 +25,7 @@ from kernel_integration import KernelTreeManager
 from deployment_manager import DeploymentManager
 from self_update_manager import SelfUpdateManager
 from settings import get_setting, GITHUB_TOKEN, SKIP_SELF_UPDATE
-from discord_webhook import discord_webhook
+import discord_webhook
 from db_constraints import get_running_staging_count
 
 
@@ -602,7 +602,7 @@ class StagingOrchestrator:
         db.commit()
 
         # Send Discord notification
-        if discord_webhook:
+        if discord_webhook.client:
             try:
                 duration = None
                 if staging_run.start_time and staging_run.end_time:
@@ -611,7 +611,7 @@ class StagingOrchestrator:
                     ).total_seconds()
                     duration = f"{int(duration_seconds // 60)} minutes"
 
-                await discord_webhook.send_staging_complete(
+                await discord_webhook.client.send_staging_complete(
                     staging_run.user.username,
                     staging_run.id,
                     "succeeded" if success else "failed",

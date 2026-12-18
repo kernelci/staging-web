@@ -83,11 +83,11 @@ class DiscordWebhook:
 
 
 # Global instance - will be configured from settings
-discord_webhook: Optional[DiscordWebhook] = None
+client: Optional[DiscordWebhook] = None
 
 
 def configure_discord_webhook(webhook_url: str):
     """Configure the global Discord webhook instance"""
-    global discord_webhook
-    if webhook_url:
-        discord_webhook = DiscordWebhook(webhook_url)
+    global client
+    url = (webhook_url or "").strip()
+    client = DiscordWebhook(url) if url else None

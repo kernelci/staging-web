@@ -13,6 +13,7 @@ with patch.object(Path, "exists", return_value=True), patch(
     import config
 config.DATABASE_URL = "sqlite://"
 
+import discord_webhook
 from github_integration import GitHubWorkflowManager
 from kernel_integration import KernelTreeManager
 from models import StagingStepStatus
@@ -73,3 +74,22 @@ class CheckoutTests(IsolatedAsyncioTestCase):
             await worker.process_checkout_wait_step(run, step, db)
             self.assertEqual(step.status, StagingStepStatus.COMPLETED)
             self.assertEqual(run.treeid, "staging-stable")
+
+
+class DiscordTests(IsolatedAsyncioTestCase):
+    async def test_completion_uses_current_webhook(self):
+        with patch("orchestrator.get_setting", return_value=""):
+            worker = StagingOrchestrator()
+        run = SimpleNamespace(
+            id=1, start_time=None, user=SimpleNamespace(username="test")
+        )
+        with patch.object(discord_webhook, "client", None), patch.object(
+            discord_webhook.DiscordWebhook, "_send_webhook", autospec=True
+        ) as send:
+            for url in ("first", "second", ""):
+                discord_webhook.configure_discord_webhook(url)
+                await worker.complete_staging_run(run, Mock(), success=True)
+            self.assertEqual(
+                [call.args[0].webhook_url for call in send.await_args_list],
+                ["first", "second"],
+            )
